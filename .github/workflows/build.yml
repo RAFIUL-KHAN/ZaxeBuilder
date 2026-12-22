@@ -5,10 +5,12 @@ on:
   push:
     branches: [ "main" ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
-  workflow_dispatch:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,24 +19,13 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-  workflow_dispatch:
           java-version: '17'
-  workflow_dispatch:
 
-      - name: Setup Android SDK manually
-        run: |
-          export ANDROID_HOME=$HOME/android-sdk
-          mkdir -p $ANDROID_HOME/cmdline-tools
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O tools.zip
-          unzip -q tools.zip -d $ANDROID_HOME/cmdline-tools
-          mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
-          # Add to GITHUB_PATH immediately for subsequent steps, but run sdkmanager via absolute path here
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;34.0.0"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
-          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          sdk-version: '35'
+          build-tools-version: '34.0.0'
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -42,8 +33,24 @@ jobs:
       - name: Compile Debug APK
         run: ./gradlew assembleDebug
 
+      - name: Verify APK
+        run: |
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          file app/build/outputs/apk/debug/app-debug.apk
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZaxeBuilder-debug-apk
+          name: ZaxeBuilder-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Create GitHub Release and Upload APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.-${{ github.run_number }}
+          name: ZaxeBuilder v1.0.${{ github.run_number }}
+          files: app/build/outputs/apk/debug/app-debug.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
