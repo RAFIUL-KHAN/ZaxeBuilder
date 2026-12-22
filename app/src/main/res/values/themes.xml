@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.ZaxeBuilder" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/zaxe_obsidian</item>
+    </style>
+</resources>

@@ -1,0 +1,17 @@
+# Gradle
+.gradle/
+build/
+app/build/
+**/build/
+
+# Local configuration file (sdk location, etc.)
+local.properties
+
+# Jetbrains IDE
+.idea/
+*.iml
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
