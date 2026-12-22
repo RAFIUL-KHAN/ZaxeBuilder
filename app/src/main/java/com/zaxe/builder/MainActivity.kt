@@ -5,12 +5,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -29,6 +32,8 @@ import com.zaxe.builder.feature.narrator.*
 import com.zaxe.builder.feature.projects.*
 import com.zaxe.builder.feature.router.*
 import com.zaxe.builder.feature.build.*
+import com.zaxe.builder.feature.preview.*
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val viewModel by lazy { BuilderViewModel(application) }
@@ -42,14 +47,40 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    ChatAndEngineScreen()
+                    MainWorkspacePager()
                 }
             }
         }
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    fun ChatAndEngineScreen() {
+    fun MainWorkspacePager() {
+        val pagerState = rememberPagerState(pageCount = { 2 })
+        val coroutineScope = rememberCoroutineScope()
+        val uiState by viewModel.uiState.collectAsState()
+
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+            when (page) {
+                0 -> ChatAndEngineScreen(
+                    onSwitchToPreview = {
+                        coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                    }
+                )
+                1 -> VirtualPhonePreviewScreen(
+                    browserInspector = viewModel.browserInspector,
+                    onAutoFixErrors = { errors ->
+                        viewModel.updateInputText("Fix console errors: ${errors.joinToString("; ")}")
+                        coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                        viewModel.sendMessage()
+                    }
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun ChatAndEngineScreen(onSwitchToPreview: () -> Unit) {
         val uiState by viewModel.uiState.collectAsState()
         val narratorState by viewModel.narratorEngine.state.collectAsState()
         val subagentTasks by viewModel.swarmManager.tasks.collectAsState()
@@ -78,7 +109,8 @@ class MainActivity : ComponentActivity() {
                     onSettingsClick = { viewModel.toggleSettingsSheet() },
                     onBuildClick = { viewModel.toggleBuildSheet() },
                     onMcpClick = { viewModel.toggleMcpSheet() },
-                    onKbClick = { viewModel.toggleKnowledgeBase() }
+                    onKbClick = { viewModel.toggleKnowledgeBase() },
+                    onPreviewClick = onSwitchToPreview
                 )
 
                 // Live Telemetry HUD
@@ -128,7 +160,7 @@ class MainActivity : ComponentActivity() {
                     onClick = { viewModel.toggleTerminalDrawer() }
                 )
 
-                // Floating Composer with Effort Lock, Safety Mode & Architect Mode
+                // Floating Composer with Effort Lock, Safety Mode, CLI Specialist & Architect Mode
                 FloatingComposer(
                     inputText = uiState.inputText,
                     onInputChanged = { viewModel.updateInputText(it) },
@@ -137,6 +169,8 @@ class MainActivity : ComponentActivity() {
                     onEffortSelect = { viewModel.setEffortLevel(it) },
                     safetyMode = uiState.safetyMode,
                     onSafetyToggle = { viewModel.toggleSafetyMode() },
+                    selectedSpecialist = uiState.selectedSpecialist,
+                    onSpecialistSelect = { viewModel.setCliSpecialist(it) },
                     architectModeEnabled = uiState.architectModeEnabled,
                     onArchitectToggle = { viewModel.generateBlueprintForIdea(uiState.inputText.ifBlank { "New Feature" }) }
                 )
@@ -146,7 +180,7 @@ class MainActivity : ComponentActivity() {
             FloatingVoiceCompanion(
                 agentState = narratorState.agentState,
                 onLongPressVoiceStart = {
-                    viewModel.narratorEngine.updateStep("Listening for voice command...", AgentState.LISTENING)
+                    viewModel.narratorEngine.updateStep("Listening for voice command...", AgentState.EXECUTING_TOOLS)
                 },
                 onTapStatus = {
                     viewModel.speakProgressStatus()
@@ -220,7 +254,8 @@ fun GlassTopBar(
     onSettingsClick: () -> Unit,
     onBuildClick: () -> Unit,
     onMcpClick: () -> Unit,
-    onKbClick: () -> Unit
+    onKbClick: () -> Unit,
+    onPreviewClick: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
@@ -230,7 +265,7 @@ fun GlassTopBar(
             .clip(RoundedCornerShape(16.dp))
             .background(ZaxeCardDark.copy(alpha = 0.9f))
             .border(BorderStroke(1.dp, ZaxeGlassBorder), RoundedCornerShape(16.dp))
-            .padding(12.dp)
+            .padding(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -262,9 +297,9 @@ fun GlassTopBar(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GlassPill(text = "KB 📚", isSelected = false, onClick = onKbClick)
-                GlassPill(text = "MCP", isSelected = false, onClick = onMcpClick)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                GlassPill(text = "Preview 📱", isSelected = false, onClick = onPreviewClick)
+                GlassPill(text = "KB", isSelected = false, onClick = onKbClick)
                 GlassPill(text = "Build 🚀", isSelected = true, onClick = onBuildClick)
             }
 
@@ -300,7 +335,7 @@ fun MessageBubble(message: ChatMessage) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = if (isUser) "You" else "ZaxeBot Agent [Dual-Model]",
+                text = if (isUser) "You" else "ZaxeBot Multi-CLI Conductor",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isUser) ZaxeAccentCyan else ZaxeAccentEmerald
             )
@@ -332,9 +367,13 @@ fun FloatingComposer(
     onEffortSelect: (EffortLevel) -> Unit,
     safetyMode: ExecutionSafetyMode,
     onSafetyToggle: () -> Unit,
+    selectedSpecialist: CliSpecialist,
+    onSpecialistSelect: (CliSpecialist) -> Unit,
     architectModeEnabled: Boolean,
     onArchitectToggle: () -> Unit
 ) {
+    var showSpecialistMenu by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -349,8 +388,7 @@ fun FloatingComposer(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "Effort:", style = MaterialTheme.typography.labelSmall, color = ZaxeTextSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 EffortLevel.entries.forEach { level ->
                     GlassPill(
                         text = level.label,
@@ -358,13 +396,27 @@ fun FloatingComposer(
                         onClick = { onEffortSelect(level) }
                     )
                 }
-                GlassPill(
-                    text = safetyMode.name,
-                    isSelected = safetyMode == ExecutionSafetyMode.TURBO,
-                    onClick = onSafetyToggle
-                )
+                Box {
+                    GlassPill(
+                        text = "CLI: ${selectedSpecialist.label} ▾",
+                        isSelected = true,
+                        onClick = { showSpecialistMenu = true }
+                    )
+                    DropdownMenu(expanded = showSpecialistMenu, onDismissRequest = { showSpecialistMenu = false }) {
+                        CliSpecialist.entries.forEach { spec ->
+                            DropdownMenuItem(
+                                text = { Text(spec.label) },
+                                onClick = { onSpecialistSelect(spec); showSpecialistMenu = false }
+                            )
+                        }
+                    }
+                }
             }
-            GlassPill(text = "Architect 🧠", isSelected = architectModeEnabled, onClick = onArchitectToggle)
+            GlassPill(
+                text = safetyMode.name,
+                isSelected = safetyMode == ExecutionSafetyMode.TURBO,
+                onClick = onSafetyToggle
+            )
         }
 
         Row(
@@ -375,7 +427,7 @@ fun FloatingComposer(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = onInputChanged,
-                placeholder = { Text("Ask @file, /plan, /kb, /swarm...", color = ZaxeTextSecondary) },
+                placeholder = { Text("Ask @file, /plan, /kb, /swarm... (Swipe right -> Preview)", color = ZaxeTextSecondary) },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(

@@ -26,6 +26,7 @@ data class BuilderUiState(
     val projects: List<String> = listOf("ZaxeBuilder", "NairaOS", "TermuxBridgeCore"),
     val effortLevel: EffortLevel = EffortLevel.HIGH,
     val safetyMode: com.zaxe.builder.feature.chat.ExecutionSafetyMode = com.zaxe.builder.feature.chat.ExecutionSafetyMode.TURBO,
+    val selectedSpecialist: com.zaxe.builder.feature.engine.CliSpecialist = com.zaxe.builder.feature.engine.CliSpecialist.AUTO,
     val architectModeEnabled: Boolean = false,
     val devModeEnabled: Boolean = true,
     val messages: List<ChatMessage> = listOf(

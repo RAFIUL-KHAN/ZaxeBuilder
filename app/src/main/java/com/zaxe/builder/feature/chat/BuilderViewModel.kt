@@ -8,6 +8,7 @@ import com.zaxe.builder.feature.router.TokenTelemetry
 import com.zaxe.builder.feature.engine.*
 import com.zaxe.builder.feature.narrator.*
 import com.zaxe.builder.feature.projects.*
+import com.zaxe.builder.feature.preview.BrowserSubagentInspector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,9 @@ import kotlinx.coroutines.launch
 
 class BuilderViewModel(application: Application) : ViewModel() {
     private val orchestrator = DualModelOrchestrator(application)
+    private val conductor = MultiCliConductor()
     val swarmManager = SubagentSwarmManager()
+    val browserInspector = BrowserSubagentInspector()
     private val toolExecutor = AgentToolExecutor(application)
     private val researchTool = CleanRoomResearchTool()
     private val architectEngine = AutonomousArchitectEngine()
@@ -41,6 +44,10 @@ class BuilderViewModel(application: Application) : ViewModel() {
 
     fun setEffortLevel(level: EffortLevel) {
         _uiState.update { it.copy(effortLevel = level) }
+    }
+
+    fun setCliSpecialist(specialist: CliSpecialist) {
+        _uiState.update { it.copy(selectedSpecialist = specialist) }
     }
 
     fun toggleSafetyMode() {
@@ -145,14 +152,15 @@ class BuilderViewModel(application: Application) : ViewModel() {
             text = currentText
         )
 
-        val updatedLogs = _uiState.value.terminalLogs + "[${System.currentTimeMillis()}] User prompt: $currentText"
+        val (specialist, dispatchLog) = conductor.dispatch(currentText, _uiState.value.selectedSpecialist)
+        val updatedLogs = _uiState.value.terminalLogs + "[${System.currentTimeMillis()}] $dispatchLog"
 
         _uiState.update {
             it.copy(
                 messages = it.messages + userMessage,
                 inputText = "",
                 terminalLogs = updatedLogs,
-                tickerStatus = "Thinking [PLANNER] (${_uiState.value.effortLevel.label} effort)..."
+                tickerStatus = "Thinking [${specialist.label}] (${_uiState.value.effortLevel.label} effort)..."
             )
         }
 
