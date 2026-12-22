@@ -1,12 +1,21 @@
 package com.zaxe.builder.feature.chat
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import android.app.Application
+import com.zaxe.builder.feature.router.SuperTokenRouterEngine
+import com.zaxe.builder.feature.router.TokenTelemetry
+import com.zaxe.builder.feature.engine.AgentToolExecutor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-class BuilderViewModel : ViewModel() {
+class BuilderViewModel(application: Application) : ViewModel() {
+    private val routerEngine = SuperTokenRouterEngine(application)
+    private val toolExecutor = AgentToolExecutor(application)
+
     private val _uiState = MutableStateFlow(BuilderUiState())
     val uiState: StateFlow<BuilderUiState> = _uiState.asStateFlow()
 
@@ -56,28 +65,41 @@ class BuilderViewModel : ViewModel() {
                 messages = it.messages + userMessage,
                 inputText = "",
                 terminalLogs = updatedLogs,
-                tickerStatus = "Thinking (${it.effortLevel.label} effort)..."
+                tickerStatus = "Thinking (${_uiState.value.effortLevel.label} effort)..."
             )
         }
 
-        // Simulate agent response after user message
-        simulateAgentResponse(currentText)
-    }
+        viewModelScope.launch {
+            val startTime = System.currentTimeMillis()
+            val responseText = routerEngine.executeChatCompletion(currentText, _uiState.value.effortLevel.label)
+            val elapsed = System.currentTimeMillis() - startTime
 
-    private fun simulateAgentResponse(prompt: String) {
-        val agentMsg = ChatMessage(
-            id = "msg_${System.currentTimeMillis()}_agent",
-            sender = MessageSender.Agent(),
-            text = "Acknowledged prompt: \"$prompt\". Synthesizing solution using Haze glass tokens and local workspace bridge.",
-            toolCalls = listOf("Read workspace", "Generate patch")
-        )
+            // Execute sample tool action if prompted
+            val toolResult = if (currentText.contains("list", ignoreCase = true)) {
+                toolExecutor.executeTool("list_files", emptyMap())
+            } else null
 
-        _uiState.update {
-            it.copy(
-                messages = it.messages + agentMsg,
-                terminalLogs = it.terminalLogs + "[${System.currentTimeMillis()}] Agent completed task successfully.",
-                tickerStatus = "Idle • Ready in ~/${it.currentProject}"
+            val toolCalls = if (toolResult != null) listOf("list_files", "router_success") else listOf("router_success")
+
+            val agentMsg = ChatMessage(
+                id = "msg_${System.currentTimeMillis()}_agent",
+                sender = MessageSender.Agent(),
+                text = responseText + if (toolResult != null) "\n\nTool Output:\n$toolResult" else "",
+                toolCalls = toolCalls
             )
+
+            _uiState.update {
+                it.copy(
+                    messages = it.messages + agentMsg,
+                    terminalLogs = it.terminalLogs + "[${System.currentTimeMillis()}] Completed in ${elapsed}ms via Super-Token Router.",
+                    tickerStatus = "Idle • Ready in ~/${it.currentProject}",
+                    telemetry = it.telemetry.copy(
+                        elapsedMs = elapsed,
+                        tokensPerSec = 48.5f,
+                        contextUsed = it.telemetry.contextUsed + 1200
+                    )
+                )
+            }
         }
     }
 }

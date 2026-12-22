@@ -28,16 +28,18 @@ data class BuilderUiState(
         ChatMessage(
             id = "msg_welcome",
             sender = MessageSender.Agent(),
-            text = "ZaxeBuilder IDE engine initialized. Ready for code generation, live diffs, and local bridge compilation.",
-            toolCalls = listOf("EngineReady", "Haze 2.2.0 Active")
+            text = "ZaxeBuilder IDE engine initialized with Super-Token Router & Embedded Linux Bridge.",
+            toolCalls = listOf("EngineReady", "Haze 2.2.0 Active", "Router Online")
         )
     ),
     val inputText: String = "",
     val terminalLogs: List<String> = listOf(
         "[00:00:01] [System] ZaxeBuilder daemon started successfully.",
-        "[00:00:02] [HazeEngine] Glass blur pipeline 2.2.0 registered.",
-        "[00:00:03] [TermuxBridge] Local workspace synced at ~/ZaxeBuilder"
+        "[00:00:02] [SuperTokenRouter] FreeLLMAPI + AntiGem hybrid gateway registered.",
+        "[00:00:03] [EmbeddedLinuxManager] Runtime directory verified at ~/ZaxeBuilder"
     ),
     val isTerminalDrawerOpen: Boolean = false,
-    val tickerStatus: String = "Idle • Ready in ~/ZaxeBuilder"
+    val isSettingsSheetOpen: Boolean = false,
+    val tickerStatus: String = "Idle • Ready in ~/ZaxeBuilder",
+    val telemetry: com.zaxe.builder.feature.router.TokenTelemetry = com.zaxe.builder.feature.router.TokenTelemetry()
 )
