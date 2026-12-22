@@ -13,6 +13,12 @@ class EmbeddedLinuxManager(private val context: Context) {
     fun getUsrDir(): File = usrDir
 
     suspend fun bootstrapEngine(onProgress: (Int, String) -> Unit): Boolean = withContext(Dispatchers.IO) {
+        val guard = EngineSetupGuard(context)
+        if (guard.isEngineReady()) {
+            onProgress(100, "Embedded engine already initialized & verified.")
+            return@withContext true
+        }
+
         try {
             onProgress(10, "Initializing private runtime directory...")
             if (!usrDir.exists()) {
@@ -29,6 +35,7 @@ class EmbeddedLinuxManager(private val context: Context) {
                 shFile.setExecutable(true)
             }
 
+            guard.markEngineReady()
             onProgress(100, "Embedded Linux runtime ready.")
             true
         } catch (e: Exception) {

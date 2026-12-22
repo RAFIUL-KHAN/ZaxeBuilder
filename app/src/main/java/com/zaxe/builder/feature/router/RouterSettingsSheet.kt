@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaxe.builder.core.designsystem.*
 import com.zaxe.builder.feature.engine.EmbeddedLinuxManager
+import com.zaxe.builder.feature.engine.EngineSetupGuard
 import com.zaxe.builder.feature.engine.WirelessAdbManager
 import kotlinx.coroutines.launch
 
@@ -183,13 +184,13 @@ fun RouterSettingsSheet(
                         }
                         Button(
                             onClick = {
-                                scope.launch {
-                                    doctorStatus = linuxManager.doctorCheck()
-                                }
+                                val guard = EngineSetupGuard(context)
+                                val snap = guard.exportSnapshot()
+                                bootstrapProgress = if (snap != null) "✅ Snapshot exported to ${snap.absolutePath}" else "❌ Failed to export snapshot."
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = ZaxeSurfaceDark)
                         ) {
-                            Text("Run Doctor Check", color = ZaxeTextPrimary)
+                            Text("Export / Restore Engine Snapshot", color = ZaxeTextPrimary)
                         }
                         if (doctorStatus.isNotEmpty()) {
                             Box(
