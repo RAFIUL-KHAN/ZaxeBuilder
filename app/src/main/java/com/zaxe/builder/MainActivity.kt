@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
     fun ChatAndEngineScreen() {
         val uiState by viewModel.uiState.collectAsState()
         val narratorState by viewModel.narratorEngine.state.collectAsState()
+        val subagentTasks by viewModel.swarmManager.tasks.collectAsState()
 
         Box(
             modifier = Modifier
@@ -76,7 +77,8 @@ class MainActivity : ComponentActivity() {
                     onProjectSelected = { viewModel.setProject(it) },
                     onSettingsClick = { viewModel.toggleSettingsSheet() },
                     onBuildClick = { viewModel.toggleBuildSheet() },
-                    onMcpClick = { viewModel.toggleMcpSheet() }
+                    onMcpClick = { viewModel.toggleMcpSheet() },
+                    onKbClick = { viewModel.toggleKnowledgeBase() }
                 )
 
                 // Live Telemetry HUD
@@ -88,6 +90,24 @@ class MainActivity : ComponentActivity() {
                     onPauseClick = { viewModel.pauseExecution() },
                     onResumeClick = { viewModel.resumeExecution() }
                 )
+
+                // Subagent Swarm Strip if active
+                if (subagentTasks.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ZaxeCardDark)
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        subagentTasks.forEach { task ->
+                            GlassPill(text = "${task.roleName}: ${task.status}", isSelected = task.status == "Running") {
+                                viewModel.swarmManager.cancelSubagent(task.id)
+                            }
+                        }
+                    }
+                }
 
                 // Gemini-style Chat Stream
                 Box(modifier = Modifier.weight(1f)) {
@@ -108,15 +128,17 @@ class MainActivity : ComponentActivity() {
                     onClick = { viewModel.toggleTerminalDrawer() }
                 )
 
-                // Floating Composer with Effort Lock & Architect Mode
+                // Floating Composer with Effort Lock, Safety Mode & Architect Mode
                 FloatingComposer(
                     inputText = uiState.inputText,
                     onInputChanged = { viewModel.updateInputText(it) },
                     onSend = { viewModel.sendMessage() },
                     currentEffort = uiState.effortLevel,
                     onEffortSelect = { viewModel.setEffortLevel(it) },
+                    safetyMode = uiState.safetyMode,
+                    onSafetyToggle = { viewModel.toggleSafetyMode() },
                     architectModeEnabled = uiState.architectModeEnabled,
-                    onArchitectToggle = { viewModel.uiState.value = uiState.copy(architectModeEnabled = !uiState.architectModeEnabled) }
+                    onArchitectToggle = { viewModel.generateBlueprintForIdea(uiState.inputText.ifBlank { "New Feature" }) }
                 )
             }
 
@@ -124,7 +146,6 @@ class MainActivity : ComponentActivity() {
             FloatingVoiceCompanion(
                 agentState = narratorState.agentState,
                 onLongPressVoiceStart = {
-                    // Long press triggers voice input - we handle via view model
                     viewModel.narratorEngine.updateStep("Listening for voice command...", AgentState.LISTENING)
                 },
                 onTapStatus = {
@@ -175,10 +196,17 @@ class MainActivity : ComponentActivity() {
                 ArchitectPlanSheet(
                     phases = uiState.architectPhases,
                     onExecuteAll = {
-                        // Trigger autonomous execution of all phases
                         viewModel.narratorEngine.updateStep("Executing autonomous architecture phases...", AgentState.EXECUTING_TOOLS)
                     },
                     onDismiss = { viewModel.toggleArchitectSheet() }
+                )
+            }
+
+            // Knowledge Base Sheet Modal
+            if (uiState.isKnowledgeBaseOpen) {
+                KnowledgeBaseSheet(
+                    projectName = uiState.currentProject,
+                    onDismiss = { viewModel.toggleKnowledgeBase() }
                 )
             }
         }
@@ -191,7 +219,8 @@ fun GlassTopBar(
     onProjectSelected: (String) -> Unit,
     onSettingsClick: () -> Unit,
     onBuildClick: () -> Unit,
-    onMcpClick: () -> Unit
+    onMcpClick: () -> Unit,
+    onKbClick: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
@@ -234,6 +263,7 @@ fun GlassTopBar(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GlassPill(text = "KB 📚", isSelected = false, onClick = onKbClick)
                 GlassPill(text = "MCP", isSelected = false, onClick = onMcpClick)
                 GlassPill(text = "Build 🚀", isSelected = true, onClick = onBuildClick)
             }
@@ -270,7 +300,7 @@ fun MessageBubble(message: ChatMessage) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = if (isUser) "You" else "ZaxeBot Agent",
+                text = if (isUser) "You" else "ZaxeBot Agent [Dual-Model]",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isUser) ZaxeAccentCyan else ZaxeAccentEmerald
             )
@@ -300,6 +330,8 @@ fun FloatingComposer(
     onSend: () -> Unit,
     currentEffort: EffortLevel,
     onEffortSelect: (EffortLevel) -> Unit,
+    safetyMode: ExecutionSafetyMode,
+    onSafetyToggle: () -> Unit,
     architectModeEnabled: Boolean,
     onArchitectToggle: () -> Unit
 ) {
@@ -327,12 +359,12 @@ fun FloatingComposer(
                     )
                 }
                 GlassPill(
-                    text = "Architect 🧠",
-                    isSelected = architectModeEnabled,
-                    onClick = onArchitectToggle
+                    text = safetyMode.name,
+                    isSelected = safetyMode == ExecutionSafetyMode.TURBO,
+                    onClick = onSafetyToggle
                 )
             }
-            GlassPill(text = "Dev Mode ON", isSelected = true)
+            GlassPill(text = "Architect 🧠", isSelected = architectModeEnabled, onClick = onArchitectToggle)
         }
 
         Row(
@@ -343,7 +375,7 @@ fun FloatingComposer(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = onInputChanged,
-                placeholder = { Text("Ask ZaxeBuilder or edit code...", color = ZaxeTextSecondary) },
+                placeholder = { Text("Ask @file, /plan, /kb, /swarm...", color = ZaxeTextSecondary) },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(

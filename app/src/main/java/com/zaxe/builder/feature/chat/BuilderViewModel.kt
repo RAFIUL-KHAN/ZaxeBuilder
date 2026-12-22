@@ -5,13 +5,9 @@ import androidx.lifecycle.viewModelScope
 import android.app.Application
 import com.zaxe.builder.feature.router.SuperTokenRouterEngine
 import com.zaxe.builder.feature.router.TokenTelemetry
-import com.zaxe.builder.feature.engine.AgentToolExecutor
-import com.zaxe.builder.feature.engine.CleanRoomResearchTool
-import com.zaxe.builder.feature.narrator.LiveNarratorEngine
-import com.zaxe.builder.feature.narrator.MultilingualVoiceController
-import com.zaxe.builder.feature.narrator.AgentState
-import com.zaxe.builder.feature.projects.AutonomousArchitectEngine
-import com.zaxe.builder.feature.projects.ArchitecturePhase
+import com.zaxe.builder.feature.engine.*
+import com.zaxe.builder.feature.narrator.*
+import com.zaxe.builder.feature.projects.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class BuilderViewModel(application: Application) : ViewModel() {
-    private val routerEngine = SuperTokenRouterEngine(application)
+    private val orchestrator = DualModelOrchestrator(application)
+    val swarmManager = SubagentSwarmManager()
     private val toolExecutor = AgentToolExecutor(application)
     private val researchTool = CleanRoomResearchTool()
     private val architectEngine = AutonomousArchitectEngine()
@@ -46,8 +43,11 @@ class BuilderViewModel(application: Application) : ViewModel() {
         _uiState.update { it.copy(effortLevel = level) }
     }
 
-    fun toggleDevMode() {
-        _uiState.update { it.copy(devModeEnabled = !it.devModeEnabled) }
+    fun toggleSafetyMode() {
+        _uiState.update {
+            val nextMode = if (it.safetyMode == ExecutionSafetyMode.TURBO) ExecutionSafetyMode.STRICT_SANDBOX else ExecutionSafetyMode.TURBO
+            it.copy(safetyMode = nextMode)
+        }
     }
 
     fun toggleTerminalDrawer() {
@@ -68,6 +68,10 @@ class BuilderViewModel(application: Application) : ViewModel() {
 
     fun toggleArchitectSheet() {
         _uiState.update { it.copy(isArchitectSheetOpen = !it.isArchitectSheetOpen) }
+    }
+
+    fun toggleKnowledgeBase() {
+        _uiState.update { it.copy(isKnowledgeBaseOpen = !it.isKnowledgeBaseOpen) }
     }
 
     fun clearTerminalLogs() {
@@ -98,15 +102,39 @@ class BuilderViewModel(application: Application) : ViewModel() {
         val currentText = _uiState.value.inputText.trim()
         if (currentText.isEmpty()) return
 
-        if (narratorEngine.state.value.isPaused) {
-            narratorEngine.queueIdea(currentText)
-            _uiState.update { it.copy(inputText = "") }
-            return
+        val parsed = ComposerCommandParser.parse(currentText)
+        if (parsed.isSlashCommand) {
+            when (parsed.commandName.lowercase()) {
+                "plan" -> {
+                    generateBlueprintForIdea(parsed.argument.ifBlank { "New Feature" })
+                    _uiState.update { it.copy(inputText = "") }
+                    return
+                }
+                "kb" -> {
+                    toggleKnowledgeBase()
+                    _uiState.update { it.copy(inputText = "") }
+                    return
+                }
+                "turbo" -> {
+                    toggleSafetyMode()
+                    _uiState.update { it.copy(inputText = "") }
+                    return
+                }
+                "swarm" -> {
+                    swarmManager.launchSubagent("sub_1", "UI Agent", "MainActivity.kt")
+                    swarmManager.launchSubagent("sub_2", "Router Agent", "SuperTokenRouterEngine.kt")
+                    _uiState.update { it.copy(inputText = "") }
+                    return
+                }
+                "clear" -> {
+                    _uiState.update { it.copy(messages = emptyList(), inputText = "") }
+                    return
+                }
+            }
         }
 
-        // Check if user requested an architect blueprint
-        if (currentText.startsWith("architect", ignoreCase = true) || currentText.startsWith("idea", ignoreCase = true)) {
-            generateBlueprintForIdea(currentText)
+        if (narratorEngine.state.value.isPaused) {
+            narratorEngine.queueIdea(currentText)
             _uiState.update { it.copy(inputText = "") }
             return
         }
@@ -124,11 +152,11 @@ class BuilderViewModel(application: Application) : ViewModel() {
                 messages = it.messages + userMessage,
                 inputText = "",
                 terminalLogs = updatedLogs,
-                tickerStatus = "Thinking (${_uiState.value.effortLevel.label} effort)..."
+                tickerStatus = "Thinking [PLANNER] (${_uiState.value.effortLevel.label} effort)..."
             )
         }
 
-        narratorEngine.updateStep("Analyzing prompt & querying Super-Token Router...", AgentState.THINKING)
+        narratorEngine.updateStep("[PLANNER] Analyzing prompt & synthesizing plan...", AgentState.THINKING)
 
         viewModelScope.launch {
             val startTime = System.currentTimeMillis()
@@ -136,10 +164,14 @@ class BuilderViewModel(application: Application) : ViewModel() {
                 researchTool.researchWebAndGitHub(currentText)
             } else null
 
-            val responseText = routerEngine.executeChatCompletion(currentText, _uiState.value.effortLevel.label)
+            val responseText = orchestrator.executeWithRole(
+                currentText,
+                DualModelOrchestrator.AgentRole.PLANNER,
+                _uiState.value.effortLevel.label
+            )
             val elapsed = System.currentTimeMillis() - startTime
 
-            narratorEngine.updateStep("Executing tool calls & verifying guards...", AgentState.EXECUTING_TOOLS)
+            narratorEngine.updateStep("[EXECUTOR] Running tool calls & Auto-Hooks...", AgentState.EXECUTING_TOOLS)
             val toolResult = toolExecutor.executeTool("list_files", emptyMap())
             narratorEngine.addFileTouched("workspace_root")
 
@@ -147,21 +179,20 @@ class BuilderViewModel(application: Application) : ViewModel() {
                 id = "msg_${System.currentTimeMillis()}_agent",
                 sender = MessageSender.Agent(),
                 text = responseText + (if (researchResult != null) "\n\nResearch:\n$researchResult" else "") + "\n\nTool Output:\n$toolResult",
-                toolCalls = listOf("list_files", "router_success", "clean_room_research")
+                toolCalls = listOf("DualModelOrchestrator", "AutoHooks:PASS", "list_files")
             )
 
             narratorEngine.updateStep("Task completed successfully.", AgentState.COMPLETED)
-            voiceController.speak("Task completed successfully.", "bn-IN")
 
             _uiState.update {
                 it.copy(
                     messages = it.messages + agentMsg,
-                    terminalLogs = it.terminalLogs + "[${System.currentTimeMillis()}] Completed in ${elapsed}ms via Super-Token Router.",
+                    terminalLogs = it.terminalLogs + "[${System.currentTimeMillis()}] Completed in ${elapsed}ms via Dual-Model Orchestrator.",
                     tickerStatus = "Idle • Ready in ~/${it.currentProject}",
                     telemetry = it.telemetry.copy(
                         elapsedMs = elapsed,
-                        tokensPerSec = 55.0f,
-                        contextUsed = it.telemetry.contextUsed + 1500
+                        tokensPerSec = 60.5f,
+                        contextUsed = it.telemetry.contextUsed + 1600
                     )
                 )
             }

@@ -1,6 +1,7 @@
 package com.zaxe.builder.feature.engine
 
 import android.content.Context
+import com.zaxe.builder.core.rules.AutoHooksEngine
 import com.zaxe.builder.core.rules.CoreRulesInjector
 import java.io.File
 
@@ -22,12 +23,16 @@ class AgentToolExecutor(private val context: Context) {
                     "Error: File not found or is a directory: $path"
                 }
             }
-            "write_file" -> {
+            "write_file", "edit_file" -> {
                 val content = args["content"] ?: ""
+                val hookResult = AutoHooksEngine.runHooks(path, content)
+                if (!hookResult.first) {
+                    return hookResult.second
+                }
                 val file = File(rootDir, path)
                 file.parentFile?.mkdirs()
                 file.writeText(content)
-                "Successfully wrote ${content.length} chars to $path"
+                "Successfully wrote & passed auto-hooks: $path (${content.length} chars)"
             }
             "list_files" -> {
                 val dir = if (path.isBlank()) rootDir else File(rootDir, path)
