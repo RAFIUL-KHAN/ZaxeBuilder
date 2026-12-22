@@ -11,20 +11,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaxe.builder.core.designsystem.*
 import com.zaxe.builder.feature.chat.*
 import com.zaxe.builder.feature.engine.*
-import com.zaxe.builder.feature.router.RouterSettingsSheet
+import com.zaxe.builder.feature.narrator.*
+import com.zaxe.builder.feature.projects.*
+import com.zaxe.builder.feature.router.*
+import com.zaxe.builder.feature.build.*
 
 class MainActivity : ComponentActivity() {
     private val viewModel by lazy { BuilderViewModel(application) }
@@ -47,6 +51,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun ChatAndEngineScreen() {
         val uiState by viewModel.uiState.collectAsState()
+        val narratorState by viewModel.narratorEngine.state.collectAsState()
 
         Box(
             modifier = Modifier
@@ -69,15 +74,20 @@ class MainActivity : ComponentActivity() {
                 GlassTopBar(
                     currentProject = uiState.currentProject,
                     onProjectSelected = { viewModel.setProject(it) },
-                    onSettingsClick = {
-                        val current = uiState.isSettingsSheetOpen
-                        // toggle settings via state update
-                        // we can handle settings sheet visibility in ViewModel or local state
-                    }
+                    onSettingsClick = { viewModel.toggleSettingsSheet() },
+                    onBuildClick = { viewModel.toggleBuildSheet() },
+                    onMcpClick = { viewModel.toggleMcpSheet() }
                 )
 
                 // Live Telemetry HUD
                 LiveTelemetryHUD(telemetry = uiState.telemetry)
+
+                // Live Narrator HUD
+                LiveNarratorHUD(
+                    state = narratorState,
+                    onPauseClick = { viewModel.pauseExecution() },
+                    onResumeClick = { viewModel.resumeExecution() }
+                )
 
                 // Gemini-style Chat Stream
                 Box(modifier = Modifier.weight(1f)) {
@@ -130,6 +140,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+
+            // Settings Sheet Modal
+            if (uiState.isSettingsSheetOpen) {
+                RouterSettingsSheet(onDismiss = { viewModel.toggleSettingsSheet() })
+            }
+
+            // Build Sheet Modal
+            if (uiState.isBuildSheetOpen) {
+                BuildPipelineSheet(onDismiss = { viewModel.toggleBuildSheet() })
+            }
+
+            // MCP Sheet Modal
+            if (uiState.isMcpSheetOpen) {
+                McpStoreSheet(onDismiss = { viewModel.toggleMcpSheet() })
+            }
         }
     }
 }
@@ -138,7 +163,9 @@ class MainActivity : ComponentActivity() {
 fun GlassTopBar(
     currentProject: String,
     onProjectSelected: (String) -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    onBuildClick: () -> Unit,
+    onMcpClick: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
@@ -157,7 +184,7 @@ fun GlassTopBar(
         ) {
             Box {
                 GlassPill(
-                    text = "Project: $currentProject ▾",
+                    text = "$currentProject ▾",
                     isSelected = true,
                     onClick = { showMenu = true }
                 )
@@ -180,7 +207,10 @@ fun GlassTopBar(
                 }
             }
 
-            GlassPill(text = "Auto-Rotate", isSelected = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GlassPill(text = "MCP", isSelected = false, onClick = onMcpClick)
+                GlassPill(text = "Build 🚀", isSelected = true, onClick = onBuildClick)
+            }
 
             Box(
                 modifier = Modifier
@@ -254,7 +284,6 @@ fun FloatingComposer(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Effort Lock & Dev Mode row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -273,7 +302,6 @@ fun FloatingComposer(
             GlassPill(text = "Dev Mode ON", isSelected = true)
         }
 
-        // Input TextField & Send
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

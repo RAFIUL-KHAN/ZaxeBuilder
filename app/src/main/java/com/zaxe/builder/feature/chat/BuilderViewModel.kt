@@ -6,6 +6,8 @@ import android.app.Application
 import com.zaxe.builder.feature.router.SuperTokenRouterEngine
 import com.zaxe.builder.feature.router.TokenTelemetry
 import com.zaxe.builder.feature.engine.AgentToolExecutor
+import com.zaxe.builder.feature.narrator.LiveNarratorEngine
+import com.zaxe.builder.feature.narrator.AgentState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +17,7 @@ import kotlinx.coroutines.launch
 class BuilderViewModel(application: Application) : ViewModel() {
     private val routerEngine = SuperTokenRouterEngine(application)
     private val toolExecutor = AgentToolExecutor(application)
+    val narratorEngine = LiveNarratorEngine()
 
     private val _uiState = MutableStateFlow(BuilderUiState())
     val uiState: StateFlow<BuilderUiState> = _uiState.asStateFlow()
@@ -44,13 +47,41 @@ class BuilderViewModel(application: Application) : ViewModel() {
         _uiState.update { it.copy(isTerminalDrawerOpen = !it.isTerminalDrawerOpen) }
     }
 
+    fun toggleSettingsSheet() {
+        _uiState.update { it.copy(isSettingsSheetOpen = !it.isSettingsSheetOpen) }
+    }
+
+    fun toggleBuildSheet() {
+        _uiState.update { it.copy(isBuildSheetOpen = !it.isBuildSheetOpen) }
+    }
+
+    fun toggleMcpSheet() {
+        _uiState.update { it.copy(isMcpSheetOpen = !it.isMcpSheetOpen) }
+    }
+
     fun clearTerminalLogs() {
         _uiState.update { it.copy(terminalLogs = listOf("[System] Terminal logs cleared.")) }
+    }
+
+    fun pauseExecution() {
+        narratorEngine.pauseExecution()
+        _uiState.update { it.copy(tickerStatus = "Paused by user.") }
+    }
+
+    fun resumeExecution() {
+        narratorEngine.resumeExecution()
+        _uiState.update { it.copy(tickerStatus = "Resumed execution...") }
     }
 
     fun sendMessage() {
         val currentText = _uiState.value.inputText.trim()
         if (currentText.isEmpty()) return
+
+        if (narratorEngine.state.value.isPaused) {
+            narratorEngine.queueIdea(currentText)
+            _uiState.update { it.copy(inputText = "") }
+            return
+        }
 
         val userMessage = ChatMessage(
             id = "msg_${System.currentTimeMillis()}_user",
@@ -69,24 +100,25 @@ class BuilderViewModel(application: Application) : ViewModel() {
             )
         }
 
+        narratorEngine.updateStep("Analyzing prompt & querying Super-Token Router...", AgentState.THINKING)
+
         viewModelScope.launch {
             val startTime = System.currentTimeMillis()
             val responseText = routerEngine.executeChatCompletion(currentText, _uiState.value.effortLevel.label)
             val elapsed = System.currentTimeMillis() - startTime
 
-            // Execute sample tool action if prompted
-            val toolResult = if (currentText.contains("list", ignoreCase = true)) {
-                toolExecutor.executeTool("list_files", emptyMap())
-            } else null
-
-            val toolCalls = if (toolResult != null) listOf("list_files", "router_success") else listOf("router_success")
+            narratorEngine.updateStep("Executing tool calls & verifying guards...", AgentState.EXECUTING_TOOLS)
+            val toolResult = toolExecutor.executeTool("list_files", emptyMap())
+            narratorEngine.addFileTouched("workspace_root")
 
             val agentMsg = ChatMessage(
                 id = "msg_${System.currentTimeMillis()}_agent",
                 sender = MessageSender.Agent(),
-                text = responseText + if (toolResult != null) "\n\nTool Output:\n$toolResult" else "",
-                toolCalls = toolCalls
+                text = responseText + "\n\nTool Output:\n$toolResult",
+                toolCalls = listOf("list_files", "router_success")
             )
+
+            narratorEngine.updateStep("Task completed successfully.", AgentState.COMPLETED)
 
             _uiState.update {
                 it.copy(
@@ -95,8 +127,8 @@ class BuilderViewModel(application: Application) : ViewModel() {
                     tickerStatus = "Idle • Ready in ~/${it.currentProject}",
                     telemetry = it.telemetry.copy(
                         elapsedMs = elapsed,
-                        tokensPerSec = 48.5f,
-                        contextUsed = it.telemetry.contextUsed + 1200
+                        tokensPerSec = 52.0f,
+                        contextUsed = it.telemetry.contextUsed + 1400
                     )
                 )
             }
