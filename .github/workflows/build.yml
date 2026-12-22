@@ -1,12 +1,14 @@
 name: Build and Release ZaxeBuilder APK
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "main" ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
+  workflow_dispatch:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -15,7 +17,9 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
+  workflow_dispatch:
           java-version: '17'
+  workflow_dispatch:
 
       - name: Setup Android SDK manually
         run: |
