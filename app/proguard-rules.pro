@@ -1,3 +1,5 @@
-# Lint rules
-android.lint.checkReleaseBuilds=true
-android.lint.abortOnError=true
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep class com.zaxe.builder.** { *; }
+-dontwarn okhttp3.**
+-dontwarn kotlinx.serialization.**
+-dontwarn dev.chrisbanes.haze.**
