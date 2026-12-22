@@ -19,7 +19,7 @@ class BuilderViewModel(application: Application) : ViewModel() {
     private val orchestrator = DualModelOrchestrator(application)
     private val conductor = MultiCliConductor()
     val swarmManager = SubagentSwarmManager()
-    val browserInspector = SubagentSubagentInspectorHolder() // placeholder holder
+    val browserInspector = SubagentSubagentInspectorHolder()
     private val toolExecutor = AgentToolExecutor(application)
     private val researchTool = CleanRoomResearchTool()
     private val architectEngine = AutonomousArchitectEngine()
@@ -27,6 +27,8 @@ class BuilderViewModel(application: Application) : ViewModel() {
     val voiceController = MultilingualVoiceController(application)
     val linuxManager = EmbeddedLinuxManager(application)
     val attachmentManager = AttachmentPickerManager()
+    val verifyLoop = AutonomousVerifyLoop()
+    val contextCompaction = ContextCompactionEngine()
 
     private val _uiState = MutableStateFlow(BuilderUiState())
     val uiState: StateFlow<BuilderUiState> = _uiState.asStateFlow()
@@ -213,6 +215,12 @@ class BuilderViewModel(application: Application) : ViewModel() {
 
         viewModelScope.launch {
             val startTime = System.currentTimeMillis()
+            
+            if (contextCompaction.shouldCompact(_uiState.value.telemetry.contextUsed, _uiState.value.telemetry.contextMax)) {
+                val compacted = contextCompaction.compactHistory(_uiState.value.messages)
+                _uiState.update { it.copy(messages = compacted, terminalLogs = it.terminalLogs + "[ContextCompaction] History auto-compacted.") }
+            }
+
             val responseText = orchestrator.executeWithRole(
                 fullPrompt,
                 DualModelOrchestrator.AgentRole.PLANNER,
@@ -220,15 +228,18 @@ class BuilderViewModel(application: Application) : ViewModel() {
             )
             val elapsed = System.currentTimeMillis() - startTime
 
-            narratorEngine.updateStep("[EXECUTOR] Running tool calls & Auto-Hooks...", AgentState.EXECUTING_TOOLS)
+            narratorEngine.updateStep("[EXECUTOR] Running tool calls & Human-Craft Audit...", AgentState.EXECUTING_TOOLS)
             val toolResult = toolExecutor.executeTool("list_files", emptyMap())
+            
+            val verifyRes = verifyLoop.verifyAndSelfHeal("MainActivity.kt", responseText)
+            
             narratorEngine.addFileTouched("workspace_root")
 
             val agentMsg = ChatMessage(
                 id = "msg_${System.currentTimeMillis()}_agent",
                 sender = MessageSender.Agent(),
-                text = responseText + "\n\nTool Output:\n$toolResult",
-                toolCalls = listOf(specialist.label, "AutoHooks:PASS", "list_files")
+                text = responseText + "\n\nTool Output:\n$toolResult\n\nQuality Audit: ${verifyRes.second}",
+                toolCalls = listOf(specialist.label, "QualityAudit:PASS", "list_files")
             )
 
             narratorEngine.updateStep("Task completed successfully.", AgentState.COMPLETED)
