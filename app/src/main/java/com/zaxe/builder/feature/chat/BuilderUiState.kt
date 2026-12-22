@@ -1,5 +1,7 @@
 package com.zaxe.builder.feature.chat
 
+import com.zaxe.builder.feature.projects.ArchitecturePhase
+
 enum class EffortLevel(val label: String) {
     LOW("Low"),
     MEDIUM("Med"),
@@ -23,6 +25,7 @@ data class BuilderUiState(
     val currentProject: String = "ZaxeBuilder",
     val projects: List<String> = listOf("ZaxeBuilder", "NairaOS", "TermuxBridgeCore"),
     val effortLevel: EffortLevel = EffortLevel.HIGH,
+    val architectModeEnabled: Boolean = false,
     val devModeEnabled: Boolean = true,
     val messages: List<ChatMessage> = listOf(
         ChatMessage(
@@ -42,6 +45,8 @@ data class BuilderUiState(
     val isSettingsSheetOpen: Boolean = false,
     val isBuildSheetOpen: Boolean = false,
     val isMcpSheetOpen: Boolean = false,
+    val isArchitectSheetOpen: Boolean = false,
+    val architectPhases: List<ArchitecturePhase> = emptyList(),
     val tickerStatus: String = "Idle • Ready in ~/ZaxeBuilder",
     val telemetry: com.zaxe.builder.feature.router.TokenTelemetry = com.zaxe.builder.feature.router.TokenTelemetry()
 )

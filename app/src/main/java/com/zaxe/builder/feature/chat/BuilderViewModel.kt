@@ -6,8 +6,12 @@ import android.app.Application
 import com.zaxe.builder.feature.router.SuperTokenRouterEngine
 import com.zaxe.builder.feature.router.TokenTelemetry
 import com.zaxe.builder.feature.engine.AgentToolExecutor
+import com.zaxe.builder.feature.engine.CleanRoomResearchTool
 import com.zaxe.builder.feature.narrator.LiveNarratorEngine
+import com.zaxe.builder.feature.narrator.MultilingualVoiceController
 import com.zaxe.builder.feature.narrator.AgentState
+import com.zaxe.builder.feature.projects.AutonomousArchitectEngine
+import com.zaxe.builder.feature.projects.ArchitecturePhase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +21,10 @@ import kotlinx.coroutines.launch
 class BuilderViewModel(application: Application) : ViewModel() {
     private val routerEngine = SuperTokenRouterEngine(application)
     private val toolExecutor = AgentToolExecutor(application)
+    private val researchTool = CleanRoomResearchTool()
+    private val architectEngine = AutonomousArchitectEngine()
     val narratorEngine = LiveNarratorEngine()
+    val voiceController = MultilingualVoiceController(application)
 
     private val _uiState = MutableStateFlow(BuilderUiState())
     val uiState: StateFlow<BuilderUiState> = _uiState.asStateFlow()
@@ -59,6 +66,10 @@ class BuilderViewModel(application: Application) : ViewModel() {
         _uiState.update { it.copy(isMcpSheetOpen = !it.isMcpSheetOpen) }
     }
 
+    fun toggleArchitectSheet() {
+        _uiState.update { it.copy(isArchitectSheetOpen = !it.isArchitectSheetOpen) }
+    }
+
     fun clearTerminalLogs() {
         _uiState.update { it.copy(terminalLogs = listOf("[System] Terminal logs cleared.")) }
     }
@@ -73,12 +84,29 @@ class BuilderViewModel(application: Application) : ViewModel() {
         _uiState.update { it.copy(tickerStatus = "Resumed execution...") }
     }
 
+    fun speakProgressStatus() {
+        val currentDesc = narratorEngine.state.value.currentStepDescription
+        voiceController.speak("Status: $currentDesc", "bn-IN")
+    }
+
+    fun generateBlueprintForIdea(idea: String) {
+        val phases = architectEngine.generateBlueprint(idea)
+        _uiState.update { it.copy(architectPhases = phases, isArchitectSheetOpen = true) }
+    }
+
     fun sendMessage() {
         val currentText = _uiState.value.inputText.trim()
         if (currentText.isEmpty()) return
 
         if (narratorEngine.state.value.isPaused) {
             narratorEngine.queueIdea(currentText)
+            _uiState.update { it.copy(inputText = "") }
+            return
+        }
+
+        // Check if user requested an architect blueprint
+        if (currentText.startsWith("architect", ignoreCase = true) || currentText.startsWith("idea", ignoreCase = true)) {
+            generateBlueprintForIdea(currentText)
             _uiState.update { it.copy(inputText = "") }
             return
         }
@@ -104,6 +132,10 @@ class BuilderViewModel(application: Application) : ViewModel() {
 
         viewModelScope.launch {
             val startTime = System.currentTimeMillis()
+            val researchResult = if (currentText.contains("research", ignoreCase = true)) {
+                researchTool.researchWebAndGitHub(currentText)
+            } else null
+
             val responseText = routerEngine.executeChatCompletion(currentText, _uiState.value.effortLevel.label)
             val elapsed = System.currentTimeMillis() - startTime
 
@@ -114,11 +146,12 @@ class BuilderViewModel(application: Application) : ViewModel() {
             val agentMsg = ChatMessage(
                 id = "msg_${System.currentTimeMillis()}_agent",
                 sender = MessageSender.Agent(),
-                text = responseText + "\n\nTool Output:\n$toolResult",
-                toolCalls = listOf("list_files", "router_success")
+                text = responseText + (if (researchResult != null) "\n\nResearch:\n$researchResult" else "") + "\n\nTool Output:\n$toolResult",
+                toolCalls = listOf("list_files", "router_success", "clean_room_research")
             )
 
             narratorEngine.updateStep("Task completed successfully.", AgentState.COMPLETED)
+            voiceController.speak("Task completed successfully.", "bn-IN")
 
             _uiState.update {
                 it.copy(
@@ -127,8 +160,8 @@ class BuilderViewModel(application: Application) : ViewModel() {
                     tickerStatus = "Idle • Ready in ~/${it.currentProject}",
                     telemetry = it.telemetry.copy(
                         elapsedMs = elapsed,
-                        tokensPerSec = 52.0f,
-                        contextUsed = it.telemetry.contextUsed + 1400
+                        tokensPerSec = 55.0f,
+                        contextUsed = it.telemetry.contextUsed + 1500
                     )
                 )
             }

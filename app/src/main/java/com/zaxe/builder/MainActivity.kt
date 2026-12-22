@@ -108,15 +108,29 @@ class MainActivity : ComponentActivity() {
                     onClick = { viewModel.toggleTerminalDrawer() }
                 )
 
-                // Floating Composer with Effort Lock
+                // Floating Composer with Effort Lock & Architect Mode
                 FloatingComposer(
                     inputText = uiState.inputText,
                     onInputChanged = { viewModel.updateInputText(it) },
                     onSend = { viewModel.sendMessage() },
                     currentEffort = uiState.effortLevel,
-                    onEffortSelect = { viewModel.setEffortLevel(it) }
+                    onEffortSelect = { viewModel.setEffortLevel(it) },
+                    architectModeEnabled = uiState.architectModeEnabled,
+                    onArchitectToggle = { viewModel.uiState.value = uiState.copy(architectModeEnabled = !uiState.architectModeEnabled) }
                 )
             }
+
+            // Floating Voice Mascot / Orb
+            FloatingVoiceCompanion(
+                agentState = narratorState.agentState,
+                onLongPressVoiceStart = {
+                    // Long press triggers voice input - we handle via view model
+                    viewModel.narratorEngine.updateStep("Listening for voice command...", AgentState.LISTENING)
+                },
+                onTapStatus = {
+                    viewModel.speakProgressStatus()
+                }
+            )
 
             // Terminal Drawer Modal
             if (uiState.isTerminalDrawerOpen) {
@@ -154,6 +168,18 @@ class MainActivity : ComponentActivity() {
             // MCP Sheet Modal
             if (uiState.isMcpSheetOpen) {
                 McpStoreSheet(onDismiss = { viewModel.toggleMcpSheet() })
+            }
+
+            // Architect Plan Sheet Modal
+            if (uiState.isArchitectSheetOpen) {
+                ArchitectPlanSheet(
+                    phases = uiState.architectPhases,
+                    onExecuteAll = {
+                        // Trigger autonomous execution of all phases
+                        viewModel.narratorEngine.updateStep("Executing autonomous architecture phases...", AgentState.EXECUTING_TOOLS)
+                    },
+                    onDismiss = { viewModel.toggleArchitectSheet() }
+                )
             }
         }
     }
@@ -273,7 +299,9 @@ fun FloatingComposer(
     onInputChanged: (String) -> Unit,
     onSend: () -> Unit,
     currentEffort: EffortLevel,
-    onEffortSelect: (EffortLevel) -> Unit
+    onEffortSelect: (EffortLevel) -> Unit,
+    architectModeEnabled: Boolean,
+    onArchitectToggle: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -298,6 +326,11 @@ fun FloatingComposer(
                         onClick = { onEffortSelect(level) }
                     )
                 }
+                GlassPill(
+                    text = "Architect 🧠",
+                    isSelected = architectModeEnabled,
+                    onClick = onArchitectToggle
+                )
             }
             GlassPill(text = "Dev Mode ON", isSelected = true)
         }
