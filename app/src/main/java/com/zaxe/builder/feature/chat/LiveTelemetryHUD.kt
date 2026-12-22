@@ -34,7 +34,7 @@ fun LiveTelemetryHUD(telemetry: TokenTelemetry) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(text = "Ctx: ${telemetry.contextUsed / 1000}K/${telemetry.contextMax / 1000}K", style = MaterialTheme.typography.labelSmall, color = ZaxeTextSecondary)
-                Text(text = "Pool: 555M", style = MaterialTheme.typography.labelSmall, color = ZaxeAccentAmber)
+                Text(text = "Pool: ${telemetry.monthlyFreePoolTotal / 1000000}M/d • ${telemetry.sessionTokensSpent / 1000}K used", style = MaterialTheme.typography.labelSmall, color = ZaxeAccentAmber)
             }
         }
     }

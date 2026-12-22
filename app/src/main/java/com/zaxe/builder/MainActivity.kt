@@ -5,13 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,10 +28,11 @@ import com.zaxe.builder.feature.chat.*
 import com.zaxe.builder.feature.editor.*
 import com.zaxe.builder.feature.engine.*
 import com.zaxe.builder.feature.narrator.*
+import com.zaxe.builder.feature.preview.*
+import com.zaxe.builder.feature.radar.*
 import com.zaxe.builder.feature.projects.*
 import com.zaxe.builder.feature.router.*
 import com.zaxe.builder.feature.build.*
-import com.zaxe.builder.feature.preview.*
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -73,17 +72,22 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     fun MainWorkspacePager() {
-        val pagerState = rememberPagerState(pageCount = { 2 })
+        val pagerState = rememberPagerState(pageCount = { 3 })
         val coroutineScope = rememberCoroutineScope()
 
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             when (page) {
-                0 -> ChatAndEngineScreen(
-                    onSwitchToPreview = {
-                        coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                0 -> AiTokenRadarScreen(
+                    onImportGateway = { gatewayUrl ->
+                        viewModel.updateInputText("import $gatewayUrl")
                     }
                 )
-                1 -> VirtualPhonePreviewScreen(
+                1 -> ChatAndEngineScreen(
+                    onSwitchToPreview = {
+                        coroutineScope.launch { pagerState.animateScrollToPage(2) }
+                    }
+                )
+                2 -> VirtualPhonePreviewScreen(
                     browserInspector = viewModel.browserInspector,
                     onAutoFixErrors = { errors ->
                         viewModel.updateInputText("Fix console errors: ${errors.joinToString("; ")}")
@@ -118,39 +122,14 @@ class MainActivity : ComponentActivity() {
                     .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Liquid Glass Top Bar
-                GlassTopBar(
+                // LIQUID GLASS TOP BAR - DE-CLUTTERED: ONLY 4 ELEMENTS
+                GlassTopBarDeCluttered(
                     currentProject = uiState.currentProject,
                     onProjectSelected = { viewModel.setProject(it) },
-                    onSettingsClick = { viewModel.toggleSettingsSheet() },
-                    onBuildClick = { viewModel.toggleBuildSheet() },
-                    onMcpClick = { viewModel.toggleMcpSheet() },
-                    onKbClick = { viewModel.toggleKnowledgeBase() },
-                    onFilesClick = { viewModel.toggleFileExplorer() },
-                    onGitClick = { viewModel.toggleGitControl() },
-                    onPreviewClick = onSwitchToPreview
+                    onToolsClick = { viewModel.toggleSettingsSheet() }
                 )
 
-                // Session Tabs Strip
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    uiState.sessionTabs.forEach { tab ->
-                        GlassPill(
-                            text = tab,
-                            isSelected = uiState.activeSessionTab == tab,
-                            onClick = { viewModel.setActiveSessionTab(tab) }
-                        )
-                    }
-                    GlassPill(text = "+ New", isSelected = false) {
-                        viewModel.addSessionTab("Session ${uiState.sessionTabs.size + 1}")
-                    }
-                }
-
-                // Live Telemetry HUD
+                // Live Telemetry HUD with Compact Daily Pool Pill
                 LiveTelemetryHUD(telemetry = uiState.telemetry)
 
                 // Live Narrator HUD
@@ -159,24 +138,6 @@ class MainActivity : ComponentActivity() {
                     onPauseClick = { viewModel.pauseExecution() },
                     onResumeClick = { viewModel.resumeExecution() }
                 )
-
-                // Subagent Swarm Strip if active
-                if (subagentTasks.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ZaxeCardDark)
-                            .padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        subagentTasks.forEach { task ->
-                            GlassPill(text = "${task.roleName}: ${task.status}", isSelected = task.status == "Running") {
-                                viewModel.swarmManager.cancelSubagent(task.id)
-                            }
-                        }
-                    }
-                }
 
                 // Gemini-style Chat Stream
                 Box(modifier = Modifier.weight(1f)) {
@@ -197,19 +158,7 @@ class MainActivity : ComponentActivity() {
                     onClick = { viewModel.toggleTerminalDrawer() }
                 )
 
-                // Attached items preview chips
-                if (uiState.attachedItems.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        uiState.attachedItems.forEach { att ->
-                            GlassPill(text = "📎 ${att.name}", isSelected = true) {}
-                        }
-                    }
-                }
-
-                // Floating Composer with Effort Lock, Safety Mode, CLI Specialist & + Attachment
+                // Floating Composer with Smart Action Pill
                 FloatingComposer(
                     inputText = uiState.inputText,
                     onInputChanged = { viewModel.updateInputText(it) },
@@ -218,11 +167,8 @@ class MainActivity : ComponentActivity() {
                     onEffortSelect = { viewModel.setEffortLevel(it) },
                     safetyMode = uiState.safetyMode,
                     onSafetyToggle = { viewModel.toggleSafetyMode() },
-                    selectedSpecialist = uiState.selectedSpecialist,
-                    onSpecialistSelect = { viewModel.setCliSpecialist(it) },
                     onAttachClick = {
-                        // Quick attach sample file
-                        viewModel.attachTextFile("MainActivity.kt", "class MainActivity : ComponentActivity() {}")
+                        viewModel.attachTextFile("New code snippet", "")
                     },
                     onVideoBlueprintClick = { viewModel.toggleVideoBlueprint() }
                 )
@@ -328,26 +274,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// DE-CLUTTERED TOP BAR: ONLY 4 ELEMENTS
 @Composable
-fun GlassTopBar(
+fun GlassTopBarDeCluttered(
     currentProject: String,
     onProjectSelected: (String) -> Unit,
-    onSettingsClick: () -> Unit,
-    onBuildClick: () -> Unit,
-    onMcpClick: () -> Unit,
-    onKbClick: () -> Unit,
-    onFilesClick: () -> Unit,
-    onGitClick: () -> Unit,
-    onPreviewClick: () -> Unit
+    onToolsClick: () -> Unit
 ) {
-    var showMenu by remember { mutableStateOf(false) }
+    var showToolsMenu by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(ZaxeCardDark.copy(alpha = 0.9f))
-            .border(BorderStroke(1.dp, ZaxeGlassBorder), RoundedCornerShape(16.dp))
+            .border(BorderStroke(1.dp, ZaxeGlassBorder), RoundedCornerShape(12.dp))
             .padding(10.dp)
     ) {
         Row(
@@ -355,44 +296,34 @@ fun GlassTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            // Project Selector
             Box {
-                GlassPill(
-                    text = "$currentProject ▾",
-                    isSelected = true,
-                    onClick = { showMenu = true }
-                )
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("ZaxeBuilder") },
-                        onClick = { onProjectSelected("ZaxeBuilder"); showMenu = false }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("NairaOS") },
-                        onClick = { onProjectSelected("NairaOS"); showMenu = false }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("TermuxBridgeCore") },
-                        onClick = { onProjectSelected("TermuxBridgeCore"); showMenu = false }
-                    )
+                GlassPill(text = "$currentProject ▾", isSelected = true) {
+                    showToolsMenu = true
+                }
+                DropdownMenu(expanded = showToolsMenu, onDismissRequest = { showToolsMenu = false }) {
+                    DropdownMenuItem(text = { Text("ZaxeBuilder") }, onClick = { onProjectSelected("ZaxeBuilder"); showToolsMenu = false })
+                    DropdownMenuItem(text = { Text("NairaOS") }, onClick = { onProjectSelected("NairaOS"); showToolsMenu = false })
+                    DropdownMenuItem(text = { Text("TermuxBridgeCore") }, onClick = { onProjectSelected("TermuxBridgeCore"); showToolsMenu = false })
                 }
             }
 
-            Row(horizontalArg = Arrangement.spacedBy(4.dp)) {
-                GlassPill(text = "Files 📁", isSelected = false, onClick = onFilesClick)
-                GlassPill(text = "Git 🔀", isSelected = false, onClick = onGitClick)
-                GlassPill(text = "Preview 📱", isSelected = false, onClick = onPreviewClick)
-                GlassPill(text = "Build 🚀", isSelected = true, onClick = onBuildClick)
-            }
+            // Live Pool / Speed Mini-Pill
+            GlassPill(
+                text = "Pool: 420M • 145 tok/s",
+                isSelected = true
+            )
 
+            // Contextual Smart Action Pill
+            GlassPill(text = "Build APK ▶", isSelected = true, onClick = {})
+
+            // Tools overflow
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
                     .background(ZaxeSurfaceDark)
-                    .clickable(onClick = onSettingsClick),
+                    .clickable { showToolsMenu = true },
                 contentAlignment = Alignment.Center
             ) {
                 Text(text = "⚙️", fontSize = 14.sp)
@@ -451,13 +382,9 @@ fun FloatingComposer(
     onEffortSelect: (EffortLevel) -> Unit,
     safetyMode: ExecutionSafetyMode,
     onSafetyToggle: () -> Unit,
-    selectedSpecialist: CliSpecialist,
-    onSpecialistSelect: (CliSpecialist) -> Unit,
     onAttachClick: () -> Unit,
     onVideoBlueprintClick: () -> Unit
 ) {
-    var showSpecialistMenu by remember { mutableStateOf(false) }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -480,21 +407,6 @@ fun FloatingComposer(
                         onClick = { onEffortSelect(level) }
                     )
                 }
-                Box {
-                    GlassPill(
-                        text = "CLI: ${selectedSpecialist.label} ▾",
-                        isSelected = true,
-                        onClick = { showSpecialistMenu = true }
-                    )
-                    DropdownMenu(expanded = showSpecialistMenu, onDismissRequest = { showSpecialistMenu = false }) {
-                        CliSpecialist.entries.forEach { spec ->
-                            DropdownMenuItem(
-                                text = { Text(spec.label) },
-                                onClick = { onSpecialistSelect(spec); showSpecialistMenu = false }
-                            )
-                        }
-                    }
-                }
             }
             GlassPill(
                 text = safetyMode.name,
@@ -514,7 +426,7 @@ fun FloatingComposer(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = onInputChanged,
-                placeholder = { Text("Ask @file, /plan, /video, /kb...", color = ZaxeTextSecondary) },
+                placeholder = { Text("Ask @file, /plan, /video, /kb (Swipe left -> Radar)", color = ZaxeTextSecondary) },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
