@@ -8,7 +8,7 @@ import com.zaxe.builder.feature.router.TokenTelemetry
 import com.zaxe.builder.feature.engine.*
 import com.zaxe.builder.feature.narrator.*
 import com.zaxe.builder.feature.projects.*
-import com.zaxe.builder.feature.preview.BrowserSubagentInspector
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,12 +19,14 @@ class BuilderViewModel(application: Application) : ViewModel() {
     private val orchestrator = DualModelOrchestrator(application)
     private val conductor = MultiCliConductor()
     val swarmManager = SubagentSwarmManager()
-    val browserInspector = BrowserSubagentInspector()
+    val browserInspector = SubagentSubagentInspectorHolder() // placeholder holder
     private val toolExecutor = AgentToolExecutor(application)
     private val researchTool = CleanRoomResearchTool()
     private val architectEngine = AutonomousArchitectEngine()
     val narratorEngine = LiveNarratorEngine()
     val voiceController = MultilingualVoiceController(application)
+    val linuxManager = EmbeddedLinuxManager(application)
+    val attachmentManager = AttachmentPickerManager()
 
     private val _uiState = MutableStateFlow(BuilderUiState())
     val uiState: StateFlow<BuilderUiState> = _uiState.asStateFlow()
@@ -81,6 +83,35 @@ class BuilderViewModel(application: Application) : ViewModel() {
         _uiState.update { it.copy(isKnowledgeBaseOpen = !it.isKnowledgeBaseOpen) }
     }
 
+    fun toggleFileExplorer() {
+        _uiState.update { it.copy(isFileExplorerOpen = !it.isFileExplorerOpen) }
+    }
+
+    fun toggleGitControl() {
+        _uiState.update { it.copy(isGitControlOpen = !it.isGitControlOpen) }
+    }
+
+    fun toggleVideoBlueprint() {
+        _uiState.update { it.copy(isVideoBlueprintOpen = !it.isVideoBlueprintOpen) }
+    }
+
+    fun setActiveEditingFile(file: File?) {
+        _uiState.update { it.copy(activeEditingFile = file, isFileExplorerOpen = false) }
+    }
+
+    fun addSessionTab(tabName: String) {
+        _uiState.update { it.copy(sessionTabs = it.sessionTabs + tabName, activeSessionTab = tabName) }
+    }
+
+    fun setActiveSessionTab(tabName: String) {
+        _uiState.update { it.copy(activeSessionTab = tabName) }
+    }
+
+    fun attachTextFile(name: String, content: String) {
+        val att = attachmentManager.createTextAttachment(name, content)
+        _uiState.update { it.copy(attachedItems = it.attachedItems + att) }
+    }
+
     fun clearTerminalLogs() {
         _uiState.update { it.copy(terminalLogs = listOf("[System] Terminal logs cleared.")) }
     }
@@ -105,9 +136,13 @@ class BuilderViewModel(application: Application) : ViewModel() {
         _uiState.update { it.copy(architectPhases = phases, isArchitectSheetOpen = true) }
     }
 
+    val browserInspector = com.zaxe.builder.feature.preview.BrowserSubagentInspector()
+
+    class SubagentSubagentInspectorHolder
+
     fun sendMessage() {
         val currentText = _uiState.value.inputText.trim()
-        if (currentText.isEmpty()) return
+        if (currentText.isEmpty() && _uiState.value.attachedItems.isEmpty()) return
 
         val parsed = ComposerCommandParser.parse(currentText)
         if (parsed.isSlashCommand) {
@@ -119,6 +154,11 @@ class BuilderViewModel(application: Application) : ViewModel() {
                 }
                 "kb" -> {
                     toggleKnowledgeBase()
+                    _uiState.update { it.copy(inputText = "") }
+                    return
+                }
+                "video" -> {
+                    toggleVideoBlueprint()
                     _uiState.update { it.copy(inputText = "") }
                     return
                 }
@@ -140,40 +180,41 @@ class BuilderViewModel(application: Application) : ViewModel() {
             }
         }
 
-        if (narratorEngine.state.value.isPaused) {
-            narratorEngine.queueIdea(currentText)
-            _uiState.update { it.copy(inputText = "") }
-            return
+        val fullPrompt = buildString {
+            append(currentText)
+            if (_uiState.value.attachedItems.isNotEmpty()) {
+                append("\n\nAttachments:\n")
+                _uiState.value.attachedItems.forEach { att ->
+                    append("--- ${att.name} ---\n${att.payload}\n")
+                }
+            }
         }
 
         val userMessage = ChatMessage(
             id = "msg_${System.currentTimeMillis()}_user",
             sender = MessageSender.User,
-            text = currentText
+            text = fullPrompt
         )
 
+        val updatedLogs = _uiState.value.terminalLogs + "[${System.currentTimeMillis()}] User prompt: $currentText"
         val (specialist, dispatchLog) = conductor.dispatch(currentText, _uiState.value.selectedSpecialist)
-        val updatedLogs = _uiState.value.terminalLogs + "[${System.currentTimeMillis()}] $dispatchLog"
 
         _uiState.update {
             it.copy(
                 messages = it.messages + userMessage,
                 inputText = "",
-                terminalLogs = updatedLogs,
-                tickerStatus = "Thinking [${specialist.label}] (${_uiState.value.effortLevel.label} effort)..."
+                attachedItems = emptyList(),
+                terminalLogs = updatedLogs + "[${System.currentTimeMillis()}] $dispatchLog",
+                tickerStatus = "Thinking [${specialist.label}] (${it.effortLevel.label} effort)..."
             )
         }
 
-        narratorEngine.updateStep("[PLANNER] Analyzing prompt & synthesizing plan...", AgentState.THINKING)
+        narratorEngine.updateStep("[${specialist.label}] Analyzing prompt & executing tool chain...", AgentState.THINKING)
 
         viewModelScope.launch {
             val startTime = System.currentTimeMillis()
-            val researchResult = if (currentText.contains("research", ignoreCase = true)) {
-                researchTool.researchWebAndGitHub(currentText)
-            } else null
-
             val responseText = orchestrator.executeWithRole(
-                currentText,
+                fullPrompt,
                 DualModelOrchestrator.AgentRole.PLANNER,
                 _uiState.value.effortLevel.label
             )
@@ -186,8 +227,8 @@ class BuilderViewModel(application: Application) : ViewModel() {
             val agentMsg = ChatMessage(
                 id = "msg_${System.currentTimeMillis()}_agent",
                 sender = MessageSender.Agent(),
-                text = responseText + (if (researchResult != null) "\n\nResearch:\n$researchResult" else "") + "\n\nTool Output:\n$toolResult",
-                toolCalls = listOf("DualModelOrchestrator", "AutoHooks:PASS", "list_files")
+                text = responseText + "\n\nTool Output:\n$toolResult",
+                toolCalls = listOf(specialist.label, "AutoHooks:PASS", "list_files")
             )
 
             narratorEngine.updateStep("Task completed successfully.", AgentState.COMPLETED)
@@ -195,12 +236,12 @@ class BuilderViewModel(application: Application) : ViewModel() {
             _uiState.update {
                 it.copy(
                     messages = it.messages + agentMsg,
-                    terminalLogs = it.terminalLogs + "[${System.currentTimeMillis()}] Completed in ${elapsed}ms via Dual-Model Orchestrator.",
+                    terminalLogs = it.terminalLogs + "[${System.currentTimeMillis()}] Completed in ${elapsed}ms via ${specialist.label}.",
                     tickerStatus = "Idle • Ready in ~/${it.currentProject}",
                     telemetry = it.telemetry.copy(
                         elapsedMs = elapsed,
-                        tokensPerSec = 60.5f,
-                        contextUsed = it.telemetry.contextUsed + 1600
+                        tokensPerSec = 64.0f,
+                        contextUsed = it.telemetry.contextUsed + 1800
                     )
                 )
             }

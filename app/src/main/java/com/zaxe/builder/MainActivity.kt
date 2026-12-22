@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaxe.builder.core.designsystem.*
 import com.zaxe.builder.feature.chat.*
+import com.zaxe.builder.feature.editor.*
 import com.zaxe.builder.feature.engine.*
 import com.zaxe.builder.feature.narrator.*
 import com.zaxe.builder.feature.projects.*
@@ -34,6 +35,7 @@ import com.zaxe.builder.feature.router.*
 import com.zaxe.builder.feature.build.*
 import com.zaxe.builder.feature.preview.*
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val viewModel by lazy { BuilderViewModel(application) }
@@ -47,7 +49,22 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    MainWorkspacePager()
+                    val uiState by viewModel.uiState.collectAsState()
+                    if (uiState.activeEditingFile != null) {
+                        LiquidCodeEditorScreen(
+                            file = uiState.activeEditingFile!!,
+                            onSaveSuccess = { fileName ->
+                                viewModel.attachTextFile(fileName, uiState.activeEditingFile!!.readText())
+                            },
+                            onAskAgent = { prompt ->
+                                viewModel.updateInputText(prompt)
+                                viewModel.setActiveEditingFile(null)
+                            },
+                            onClose = { viewModel.setActiveEditingFile(null) }
+                        )
+                    } else {
+                        MainWorkspacePager()
+                    }
                 }
             }
         }
@@ -58,7 +75,6 @@ class MainActivity : ComponentActivity() {
     fun MainWorkspacePager() {
         val pagerState = rememberPagerState(pageCount = { 2 })
         val coroutineScope = rememberCoroutineScope()
-        val uiState by viewModel.uiState.collectAsState()
 
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             when (page) {
@@ -110,8 +126,29 @@ class MainActivity : ComponentActivity() {
                     onBuildClick = { viewModel.toggleBuildSheet() },
                     onMcpClick = { viewModel.toggleMcpSheet() },
                     onKbClick = { viewModel.toggleKnowledgeBase() },
+                    onFilesClick = { viewModel.toggleFileExplorer() },
+                    onGitClick = { viewModel.toggleGitControl() },
                     onPreviewClick = onSwitchToPreview
                 )
+
+                // Session Tabs Strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    uiState.sessionTabs.forEach { tab ->
+                        GlassPill(
+                            text = tab,
+                            isSelected = uiState.activeSessionTab == tab,
+                            onClick = { viewModel.setActiveSessionTab(tab) }
+                        )
+                    }
+                    GlassPill(text = "+ New", isSelected = false) {
+                        viewModel.addSessionTab("Session ${uiState.sessionTabs.size + 1}")
+                    }
+                }
 
                 // Live Telemetry HUD
                 LiveTelemetryHUD(telemetry = uiState.telemetry)
@@ -160,7 +197,19 @@ class MainActivity : ComponentActivity() {
                     onClick = { viewModel.toggleTerminalDrawer() }
                 )
 
-                // Floating Composer with Effort Lock, Safety Mode, CLI Specialist & Architect Mode
+                // Attached items preview chips
+                if (uiState.attachedItems.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        uiState.attachedItems.forEach { att ->
+                            GlassPill(text = "📎 ${att.name}", isSelected = true) {}
+                        }
+                    }
+                }
+
+                // Floating Composer with Effort Lock, Safety Mode, CLI Specialist & + Attachment
                 FloatingComposer(
                     inputText = uiState.inputText,
                     onInputChanged = { viewModel.updateInputText(it) },
@@ -171,8 +220,11 @@ class MainActivity : ComponentActivity() {
                     onSafetyToggle = { viewModel.toggleSafetyMode() },
                     selectedSpecialist = uiState.selectedSpecialist,
                     onSpecialistSelect = { viewModel.setCliSpecialist(it) },
-                    architectModeEnabled = uiState.architectModeEnabled,
-                    onArchitectToggle = { viewModel.generateBlueprintForIdea(uiState.inputText.ifBlank { "New Feature" }) }
+                    onAttachClick = {
+                        // Quick attach sample file
+                        viewModel.attachTextFile("MainActivity.kt", "class MainActivity : ComponentActivity() {}")
+                    },
+                    onVideoBlueprintClick = { viewModel.toggleVideoBlueprint() }
                 )
             }
 
@@ -243,6 +295,35 @@ class MainActivity : ComponentActivity() {
                     onDismiss = { viewModel.toggleKnowledgeBase() }
                 )
             }
+
+            // File Explorer Sheet Modal
+            if (uiState.isFileExplorerOpen) {
+                ProjectFileExplorerSheet(
+                    rootDir = File(applicationContext.filesDir, "projects/${uiState.currentProject}"),
+                    onFileSelected = { file ->
+                        viewModel.setActiveEditingFile(file)
+                    },
+                    onDismiss = { viewModel.toggleFileExplorer() }
+                )
+            }
+
+            // Git Control Sheet Modal
+            if (uiState.isGitControlOpen) {
+                GitControlSheet(
+                    linuxManager = viewModel.linuxManager,
+                    onDismiss = { viewModel.toggleGitControl() }
+                )
+            }
+
+            // Video Blueprint Sheet Modal
+            if (uiState.isVideoBlueprintOpen) {
+                VideoBlueprintSheet(
+                    onDismiss = { viewModel.toggleVideoBlueprint() },
+                    onBuildBlueprint = { blueprint ->
+                        viewModel.generateBlueprintForIdea(blueprint)
+                    }
+                )
+            }
         }
     }
 }
@@ -255,6 +336,8 @@ fun GlassTopBar(
     onBuildClick: () -> Unit,
     onMcpClick: () -> Unit,
     onKbClick: () -> Unit,
+    onFilesClick: () -> Unit,
+    onGitClick: () -> Unit,
     onPreviewClick: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -297,9 +380,10 @@ fun GlassTopBar(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArg = Arrangement.spacedBy(4.dp)) {
+                GlassPill(text = "Files 📁", isSelected = false, onClick = onFilesClick)
+                GlassPill(text = "Git 🔀", isSelected = false, onClick = onGitClick)
                 GlassPill(text = "Preview 📱", isSelected = false, onClick = onPreviewClick)
-                GlassPill(text = "KB", isSelected = false, onClick = onKbClick)
                 GlassPill(text = "Build 🚀", isSelected = true, onClick = onBuildClick)
             }
 
@@ -335,7 +419,7 @@ fun MessageBubble(message: ChatMessage) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = if (isUser) "You" else "ZaxeBot Multi-CLI Conductor",
+                text = if (isUser) "You" else "ZaxeBot Conductor",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isUser) ZaxeAccentCyan else ZaxeAccentEmerald
             )
@@ -369,8 +453,8 @@ fun FloatingComposer(
     onSafetyToggle: () -> Unit,
     selectedSpecialist: CliSpecialist,
     onSpecialistSelect: (CliSpecialist) -> Unit,
-    architectModeEnabled: Boolean,
-    onArchitectToggle: () -> Unit
+    onAttachClick: () -> Unit,
+    onVideoBlueprintClick: () -> Unit
 ) {
     var showSpecialistMenu by remember { mutableStateOf(false) }
 
@@ -424,10 +508,13 @@ fun FloatingComposer(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            GlassPill(text = "+", isSelected = false, onClick = onAttachClick)
+            GlassPill(text = "🎥", isSelected = false, onClick = onVideoBlueprintClick)
+
             OutlinedTextField(
                 value = inputText,
                 onValueChange = onInputChanged,
-                placeholder = { Text("Ask @file, /plan, /kb, /swarm... (Swipe right -> Preview)", color = ZaxeTextSecondary) },
+                placeholder = { Text("Ask @file, /plan, /video, /kb...", color = ZaxeTextSecondary) },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
