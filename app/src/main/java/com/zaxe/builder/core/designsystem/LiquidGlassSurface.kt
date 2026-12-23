@@ -17,38 +17,40 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeGlass
 
 /**
- * Reusable Liquid Glass components using Haze 2.2.0.
+ * Reusable Liquid Glass components using native Compose specular gradients.
  */
 
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
     cornerRadius: Dp = 20.dp,
-    containerColor: Color = ZaxeCardDark.copy(alpha = 0.75f),
+    containerColor: Color = ZaxeCardDark.copy(alpha = 0.78f),
     borderColor: Color = ZaxeGlassBorder,
     content: @Composable () -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val baseModifier = modifier
-        .clip(shape)
-        .border(BorderStroke(1.dp, borderColor), shape)
-
-    val finalModifier = if (hazeState != null) {
-        baseModifier.hazeGlass(
-            state = hazeState,
-            shape = shape,
-            tint = containerColor
+    val glassBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.14f),
+            containerColor,
+            containerColor.copy(alpha = 0.92f)
         )
-    } else {
-        baseModifier.background(containerColor)
-    }
+    )
+    val borderBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.35f),
+            borderColor
+        )
+    )
 
-    Box(modifier = finalModifier) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(glassBrush)
+            .border(BorderStroke(1.dp, borderBrush), shape)
+    ) {
         content()
     }
 }
