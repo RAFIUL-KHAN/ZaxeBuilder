@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaxe.builder.core.designsystem.*
 import com.zaxe.builder.feature.engine.EmbeddedLinuxManager
+import kotlinx.coroutines.launch
 
 @Composable
 fun GitControlSheet(

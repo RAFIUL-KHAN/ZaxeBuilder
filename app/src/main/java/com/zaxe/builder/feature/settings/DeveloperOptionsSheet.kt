@@ -21,7 +21,7 @@ fun DeveloperOptionsSheet(
     onDismiss: () -> Unit
 ) {
     val prefs by preferencesManager.state.collectAsState()
-    var systemPrompt by remember { mutableStateOf(\"You are ZaxeBuilder, an expert zero-AI-slop native Android IDE assistant.\") }
+    var systemPrompt by remember { mutableStateOf("You are ZaxeBuilder, an expert zero-AI-slop native Android IDE assistant.") }
 
     Box(
         modifier = Modifier
@@ -39,12 +39,12 @@ fun DeveloperOptionsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = \"Deep Developer Options & System Prompt\",
+                    text = "Deep Developer Options & System Prompt",
                     style = MaterialTheme.typography.headlineMedium,
                     fontSize = 18.sp
                 )
                 Text(
-                    text = \"Close\",
+                    text = "Close",
                     style = MaterialTheme.typography.labelSmall,
                     color = ZaxeAccentCyan,
                     modifier = Modifier
@@ -54,7 +54,7 @@ fun DeveloperOptionsSheet(
                 )
             }
 
-            Text(text = \"Master System Prompt Editor\", style = MaterialTheme.typography.labelSmall, color = ZaxeAccentCyan)
+            Text(text = "Master System Prompt Editor", style = MaterialTheme.typography.labelSmall, color = ZaxeAccentCyan)
             OutlinedTextField(
                 value = systemPrompt,
                 onValueChange = { systemPrompt = it },
@@ -69,16 +69,16 @@ fun DeveloperOptionsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = \"Shizuku Pro Automation (Tier 2 Watchdog)\", style = MaterialTheme.typography.bodyMedium, color = ZaxeTextPrimary)
+                Text(text = "Shizuku Pro Automation (Tier 2 Watchdog)", style = MaterialTheme.typography.bodyMedium, color = ZaxeTextPrimary)
                 GlassPill(
-                    text = if (prefs.shizukuAutomationEnabled) \"ENABLED\" else \"DISABLED\",
+                    text = if (prefs.shizukuAutomationEnabled) "ENABLED" else "DISABLED",
                     isSelected = prefs.shizukuAutomationEnabled,
                     onClick = { preferencesManager.toggleShizuku(!prefs.shizukuAutomationEnabled) }
                 )
             }
 
             GlassPill(
-                text = \"Save Developer Preferences\",
+                text = "Save Developer Preferences",
                 isSelected = true,
                 onClick = onDismiss
             )

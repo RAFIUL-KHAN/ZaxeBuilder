@@ -2,18 +2,16 @@ package com.zaxe.builder.feature.router
 
 import android.content.Intent
 import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
-import com.zaxe.builder.MainActivity
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
+import org.json.JSONObject
 
-class GoogleOAuthBridge(context: androidx.activity.ComponentActivity) {
+class GoogleOAuthBridge(private val context: ComponentActivity) {
     companion object {
         const val OAUTH_BASE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
         const val TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -27,20 +25,21 @@ class GoogleOAuthBridge(context: androidx.activity.ComponentActivity) {
     suspend fun fetchGoogleToken(authCode: String): String = withContext(Dispatchers.IO) {
         try {
             val client = OkHttpClient()
-            val body = okhttp3.MediaType.get("application/x-www-form-urlencoded").run {
-                okhttp3.BodyBuilder()
-                    .setText("code=$authCode&client_id=$CLIENT_ID&redirect_uri=$REDIRECT_URI&grant_type=authorization_code")
-                    .build()
-            }
+            val body = FormBody.Builder()
+                .add("code", authCode)
+                .add("client_id", CLIENT_ID)
+                .add("redirect_uri", REDIRECT_URI)
+                .add("grant_type", "authorization_code")
+                .build()
             val request = Request.Builder()
                 .url(TOKEN_URL)
                 .post(body)
-                .addHeader("Content-Type", "application/x-www-form-urlencoded")
                 .build()
             val response = client.newCall(request).execute()
-            if (response.isSuccessful && response.body != null) {
-                val json = JSONObject(response.body!!.string())
-                json.getString("access_token")
+            val responseBody = response.body?.string()
+            if (response.isSuccessful && responseBody != null) {
+                val json = JSONObject(responseBody)
+                json.optString("access_token", "Google auth failed.")
             } else {
                 "Google auth failed."
             }
@@ -51,13 +50,8 @@ class GoogleOAuthBridge(context: androidx.activity.ComponentActivity) {
 
     @Composable
     fun showOAuthBrowser() {
-        val customTabsIntent = CustomTabsIntent.Builder().build()
-        val url = OAUTH_BASE_URL + "?client_id=$CLIENT_ID&redirect_uri=$REDIRECT_URI&scope=$SCOPE&response_type=code"
-        customTabsIntent.launchUrl(androidx.core.content.Intent(Intent.ACTION_VIEW), android.app.PendingIntent.getActivity(
-            context,
-            0,
-            androidx.core.content.Intent(Intent.ACTION_VIEW, Uri.parse(url)),
-            null
-        ))
+        val url = "$OAUTH_BASE_URL?client_id=$CLIENT_ID&redirect_uri=$REDIRECT_URI&scope=$SCOPE&response_type=code"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        context.startActivity(intent)
     }
 }

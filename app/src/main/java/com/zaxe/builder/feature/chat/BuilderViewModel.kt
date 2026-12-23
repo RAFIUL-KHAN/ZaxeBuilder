@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import android.app.Application
 import com.zaxe.builder.feature.router.SuperTokenRouterEngine
 import com.zaxe.builder.feature.router.TokenTelemetry
+import com.zaxe.builder.feature.router.ContextCompactionEngine
 import com.zaxe.builder.feature.engine.*
 import com.zaxe.builder.feature.narrator.*
 import com.zaxe.builder.feature.projects.*
@@ -19,7 +20,6 @@ class BuilderViewModel(application: Application) : ViewModel() {
     private val orchestrator = DualModelOrchestrator(application)
     private val conductor = MultiCliConductor()
     val swarmManager = SubagentSwarmManager()
-    val browserInspector = SubagentSubagentInspectorHolder()
     private val toolExecutor = AgentToolExecutor(application)
     private val researchTool = CleanRoomResearchTool()
     private val architectEngine = AutonomousArchitectEngine()
@@ -140,7 +140,6 @@ class BuilderViewModel(application: Application) : ViewModel() {
 
     val browserInspector = com.zaxe.builder.feature.preview.BrowserSubagentInspector()
 
-    class SubagentSubagentInspectorHolder
 
     fun sendMessage() {
         val currentText = _uiState.value.inputText.trim()

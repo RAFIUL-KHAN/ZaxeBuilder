@@ -1,5 +1,7 @@
 package com.zaxe.builder.feature.chat
 
+import com.zaxe.builder.feature.engine.CliSpecialist
+
 import com.zaxe.builder.feature.projects.ArchitecturePhase
 
 enum class EffortLevel(val label: String) {

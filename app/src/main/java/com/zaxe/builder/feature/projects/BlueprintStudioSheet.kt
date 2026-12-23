@@ -54,12 +54,12 @@ fun BlueprintStudioSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = \"Personal Blueprint & Library Studio\",
+                    text = "Personal Blueprint & Library Studio",
                     style = MaterialTheme.typography.headlineMedium,
                     fontSize = 18.sp
                 )
                 Text(
-                    text = \"Close\",
+                    text = "Close",
                     style = MaterialTheme.typography.labelSmall,
                     color = ZaxeAccentCyan,
                     modifier = Modifier
@@ -94,14 +94,14 @@ fun BlueprintStudioSheet(
                                 Text(text = lib.name, style = MaterialTheme.typography.bodyMedium, color = ZaxeTextPrimary)
                                 Text(text = lib.category, style = MaterialTheme.typography.labelSmall, color = ZaxeTextSecondary)
                             }
-                            Text(text = if (lib.isSelected) \"✅ Selected\" else \"⭕\", fontSize = 14.sp)
+                            Text(text = if (lib.isSelected) "✅ Selected" else "⭕", fontSize = 14.sp)
                         }
                     }
                 }
             }
 
             GlassPill(
-                text = \"Save Personal Stack & Inject Rules\",
+                text = "Save Personal Stack & Inject Rules",
                 isSelected = true,
                 onClick = {
                     onSaveStack(libs.filter { it.isSelected }.map { it.name })
